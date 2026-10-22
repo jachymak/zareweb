@@ -11,7 +11,9 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore'
-import { auth, db, getDoc, getDocs } from './firebase'
+import { deleteObject, getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage'
+import { posterImagePath } from '@shared/events'
+import { auth, db, getDoc, getDocs, storage } from './firebase'
 import { fromDoc, fromQuery } from './utils'
 
 const events = collection(db, 'events')
@@ -110,6 +112,23 @@ export function savePoster(eventId, { content, price, publish }) {
     updatedAt: serverTimestamp(),
   })
   return batch.commit()
+}
+
+// The (already resized) JPEG → { path, url }.
+export async function uploadPosterImage(eventId, blob) {
+  const path = posterImagePath(eventId, doc(events).id)
+  const ref = storageRef(storage, path)
+  await uploadBytes(ref, blob, { contentType: 'image/jpeg' })
+  return { path, url: await getDownloadURL(ref) }
+}
+
+// An image no poster uses any more; a missing file is fine.
+export async function deletePosterImage(path) {
+  try {
+    await deleteObject(storageRef(storage, path))
+  } catch (e) {
+    if (e.code !== 'storage/object-not-found') throw e
+  }
 }
 
 // ---- participants ----

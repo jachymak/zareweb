@@ -80,6 +80,7 @@ export default async function posterSuite({ browser, check }) {
       'Peněz: 350 Kč',
       'S sebou: Spacák, karimatka, hygienické potřeby, náhradní tričko, lahev s pitím',
       'Jídlo: svačina na sobotu, zbytek vaříme',
+      'Na chatě jsou kamna, přibalte i teplé ponožky. Ptejte se klidně i Evy',
       'Těší se na vás Ondys',
       'Ozvěte se organizátorovi — Ondys (+420 608 117 442, ondys@example.cz)',
     ]) {

@@ -4,6 +4,7 @@ rules_version = '2';
 //   originals/{albumId}/{photoId}.{ext}  uploaded by leaders, untouched
 //   previews/…, thumbs/…                 written by processPhoto only
 // Leader contact photos (§4.8): contacts/{contactId}/{fileId}.jpg, by admins.
+// Poster images (§4.3): posters/{eventId}/{fileId}.jpg, by leaders.
 // Previews and thumbnails are shown through token URLs from the photo
 // documents; the rules below guard direct access (e.g. the original download).
 service firebase.storage {
@@ -54,6 +55,19 @@ service firebase.storage {
         && request.resource.size <= 2 * 1024 * 1024
         && request.resource.contentType == 'image/jpeg';
       allow delete: if isAdmin();
+    }
+
+    // Resized in the browser to a JPEG (MAX_POSTER_IMAGE_BYTES); parents see
+    // it once the poster is published, like the poster content.
+    match /posters/{eventId}/{fileName} {
+      allow read: if isLeader()
+        || (isApproved()
+          && firestore.get(/databases/(default)/documents/events/$(eventId)).data.posterStatus == 'published');
+      allow create: if isLeader()
+        && fileName.matches('[A-Za-z0-9]{20}[.]jpg')
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+      allow delete: if isLeader();
     }
 
     match /{folder}/{albumId}/{fileName} {

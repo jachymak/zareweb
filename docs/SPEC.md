@@ -201,6 +201,7 @@ Read-only page generated from the event's poster data. Parents see it only when 
 - **Kam** (destination) + map link.
 - **Sraz**, **Návrat** — composed from the Památník / Hlavní nádraží times or the „jinde“ free text.
 - **Peněz** (cost, from the event's `price`), **S sebou** (the packing items joined into a sentence), **Jídlo** (food).
+- **Note** (formatted text, set off by a gold line on the left) and the **image** as a small tilted print (at most 260×180 px); a click opens it full screen (PhotoSwipe, pinch-zoom).
 - Signature: „Těší se na vás {organizers' nicknames}“ (derived from the event's organizers).
 - **„Co si vzít s sebou?“ checklist** of packing items (with the note „žádné věci do rukou, pouze batoh“) — ticking is local only (not sent anywhere; remembered in `localStorage` per event).
 - Footer: „Něco není jasné? Ozvěte se organizátorovi — {nickname} ({phone}, {e-mail})“ (main organizer), back to the calendar (`/clenove#vypravnik`; leaders: back to `/vedouci`).
@@ -327,7 +328,7 @@ Plus a registration chip (not for the camp): „přihlašování nespuštěné�
 
 - **Přihlášky a platby** — once registration was started (§4.2 „přehled“).
 - **Registration** („Přihlašování“, analogous to publishing the poster): checkbox „spustit přihlašování“ + deadline date (at the latest the event's first day), „uložit přihlašování“. When registration is started, a Cloud Function e-mails the parents of eligible children that sign-up is open — the parents' **main e-mails from skautIS** and the children's mailed own ones (`own.mailedEmails`; as the troop's conference; the e-mail of a paired parent account only for a child with no parent e-mail in skautIS at all; never an address from a parent's note), deduplicated (`onEventUpdated`, once per event, only when the event hasn't started and isn't cancelled, and when the e-mail is enabled in Administration; leader accounts and children's own e-mails get nothing). While „spustit přihlašování“ is ticked but not saved, a note says whether saving sends it: „Po uložení odejde rodičům dětí, které můžou jet, e-mail, že se přihlašuje.“, or why not (event cancelled / already started / e-mail already sent / turned off in Administration). After the deadline parents can't sign up (§3.1); leaders can still sign children up or off at any time in „Přihlášky a platby“ („+ přihlásit dítě“ / „odhlásit“; children who can join, §6.4).
-- **Poster editor** („Plakátek“): intro text (formatted text, §4.4); destination; map URL (must start with http(s)://); meeting time at Památník, at Hlavní nádraží (Hlavák), meeting elsewhere (text); return time at Hlavák, at Památník, return elsewhere (text); times stored as `HH:mm`, shown on the poster without a leading zero; **price** (whole CZK — entered when the poster is created, which may be after registration opened; shown as „Peněz“ on the poster and used as the default amount in „Přihlášky a platby“ and at the meeting point); food.
+- **Poster editor** („Plakátek“): intro text (formatted text, §4.4); destination; map URL (must start with http(s)://); meeting time at Památník, at Hlavní nádraží (Hlavák), meeting elsewhere (text); return time at Hlavák, at Památník, return elsewhere (text); times stored as `HH:mm`, shown on the poster without a leading zero; **price** (whole CZK — entered when the poster is created, which may be after registration opened; shown as „Peněz“ on the poster and used as the default amount in „Přihlášky a platby“ and at the meeting point); food; **note** („Poznámka“, formatted text, e.g. an extra contact or „cena je orientační“); **image** („nahrát / změnit / odebrat obrázek“, JPEG/PNG/WebP, HEIC refused) resized in the browser to a JPEG with the long edge at most 2048 px, uploaded to Storage `posters/` on „uložit“ (a replaced or removed one is deleted then).
 - Packing list: choose a template („Věci na výpravu do chaty“, „…jednodenní výpravu“, „…pod celtou“, „bez hotového seznamu“) → items copied into the event (replacing a non-empty list asks first), then remove (×) or add (Enter). Templates are managed in Administration.
 - „uložit“ + checkbox „zveřejnit plakátek rodičům“: `draft` (parents don't see) or `published` (parents see immediately). Not autosaved; unsaved changes are shown („neuložené změny“) and switching to another trip or troop or leaving the page asks first. Link „náhled plakátku“ opens the poster page (§3.2) in a new tab, showing the saved version. The note below says what saving does: a draft stays hidden; a first publication e-mails the parents (`posterPublished`, same conditions as the registration e-mail) — „…a rodičům dětí, které můžou jet, odejde e-mail s odkazem na něj.“, or why no e-mail goes out.
 
@@ -625,7 +626,7 @@ Independent of `meetings`, so a child can be excused before the meeting is recor
 
 #### `events/{eventId}/poster/content`
 
-Poster content in a separate doc so parents can read it **only when `posterStatus == "published"`** (rules check the parent event): `intro`, `destination`, `mapUrl`, `meetAtPamatnik` (`HH:mm`), `meetAtMainStation`, `meetElsewhere`, `returnAtMainStation`, `returnAtPamatnik`, `returnElsewhere`, `food`, `packingTemplateId`, `packingItems: string[]`.
+Poster content in a separate doc so parents can read it **only when `posterStatus == "published"`** (rules check the parent event): `intro`, `destination`, `mapUrl`, `meetAtPamatnik` (`HH:mm`), `meetAtMainStation`, `meetElsewhere`, `returnAtMainStation`, `returnAtPamatnik`, `returnElsewhere`, `food`, `packingTemplateId`, `packingItems: string[]`, `note`, `image: { path, url, width, height }?` (Storage `posters/{eventId}/{fileId}.jpg`, `url` with download token).
 
 #### `events/{eventId}/participants/{memberId}`
 
@@ -689,9 +690,10 @@ originals/{albumId}/{photoId}.{jpg|png|webp}   uploaded by leaders, untouched (E
 previews/{albumId}/{photoId}.jpg               long edge 2048 px, JPEG q82, metadata stripped
 thumbs/{albumId}/{photoId}.jpg                 long edge 640 px, JPEG q75, metadata stripped
 contacts/{contactId}/{fileId}.jpg              leader contact photos, 480×640 JPEG made in the browser
+posters/{eventId}/{fileId}.jpg                 poster images, long edge ≤ 2048 px JPEG made in the browser
 ```
 
-Rules in `storage.rules`: leaders may create originals in an existing album (JPEG/PNG/WebP, ≤ 30 MB, metadata `albumId` and `uploadedBy` matching); admins create (JPEG ≤ 2 MB) and delete contact photos; nothing else is writable by clients. Reading: leaders everything, parents files of published albums. Expected size ~13 GB per year (~2,300 photos).
+Rules in `storage.rules`: leaders may create originals in an existing album (JPEG/PNG/WebP, ≤ 30 MB, metadata `albumId` and `uploadedBy` matching); admins create (JPEG ≤ 2 MB) and delete contact photos; leaders create (JPEG ≤ 5 MB) and delete poster images; nothing else is writable by clients. Reading: leaders everything, parents files of published albums, contact photos and images of published posters. Expected size ~13 GB per year (~2,300 photos).
 
 ### `waitlist/{entryId}`
 
@@ -787,6 +789,7 @@ Mock only in v1 — no collections yet. Later: clubhouse rules (settings) and th
 | Storage `originals/`        | —                          | —                | read (album published)                                   | read, create      | same  |
 | Storage `previews/`, `thumbs/` | —                       | —                | read (album published)                                   | read              | read  |
 | Storage `contacts/`         | —                          | —                | read                                                     | read              | read, create, delete |
+| Storage `posters/`          | —                          | —                | read (poster published)                                  | rw                | rw    |
 
 - Parents must not change their own `role`; pairing (`members.parentUids`) is written only by admins.
 - `skautisPeople` is readable by parents because contacts and organizers show leaders' names and phones. **[?]** Acceptable, given it contains only leaders of the two troops?

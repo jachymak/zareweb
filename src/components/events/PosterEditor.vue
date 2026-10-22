@@ -1,11 +1,12 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { eventEmailState } from '@shared/events'
-import { getPoster, savePoster } from '@/services/events'
+import { deletePosterImage, getPoster, savePoster, uploadPosterImage } from '@/services/events'
 import { useEmailEnabled } from '@/composables/useEmailEnabled'
 import FormField from '@/components/form/FormField.vue'
 import { LOAD_ERROR, SAVE_ERROR } from '@/components/parent/parentText'
 import PackingList from './PackingList.vue'
+import { posterImageBlob } from './posterImage'
 import { noEmailNote } from './eventsText'
 
 // Poster editor (SPEC §4.3): saved with „uložit“ together with the price and
@@ -32,6 +33,8 @@ const EMPTY = {
   food: '',
   packingTemplateId: null,
   packingItems: [],
+  note: '',
+  image: null, // { path, url, width, height }; a picked one has `blob` instead of `path` until saved
 }
 
 const loading = ref(true)
@@ -40,17 +43,21 @@ const form = ref({ ...EMPTY })
 const price = ref('')
 const publish = ref(false)
 let saved = '' // snapshot of the saved state
+let savedImagePath = null
 
 const snapshot = () => JSON.stringify([form.value, price.value, publish.value])
 
 async function load() {
   loading.value = true
   loadError.value = false
+  setImage(null)
   try {
     const content = await getPoster(props.event.id)
     form.value = { ...EMPTY, ...content, packingItems: [...(content?.packingItems ?? [])] }
     price.value = props.event.price == null ? '' : String(props.event.price)
     publish.value = props.event.posterStatus === 'published'
+    savedImagePath = content?.image?.path ?? null
+    imageError.value = ''
     saved = snapshot()
   } catch (e) {
     console.error('Loading the poster failed', e)
@@ -83,6 +90,31 @@ const publishNote = computed(() => {
   return `Po uložení plakátek rodiče hned uvidí. ${noEmailNote(email.value, 'o plakátku')}`
 })
 
+// ---- image: resized here, uploaded on „uložit“ ----
+const imageInput = ref(null)
+const imageError = ref('')
+
+function setImage(image) {
+  if (form.value.image?.blob) URL.revokeObjectURL(form.value.image.url)
+  form.value.image = image
+}
+onUnmounted(() => setImage(null))
+
+async function pickImage(e) {
+  const [file] = e.target.files
+  e.target.value = ''
+  if (!file) return
+  imageError.value = ''
+  const { blob, width, height, error } = await posterImageBlob(file)
+  if (error) return (imageError.value = error)
+  setImage({ blob, url: URL.createObjectURL(blob), width, height })
+}
+
+function removeImage() {
+  setImage(null)
+  imageError.value = ''
+}
+
 const submitted = ref(false)
 const errors = computed(() => ({
   mapUrl:
@@ -105,12 +137,27 @@ async function save() {
   const content = Object.fromEntries(
     Object.entries(form.value).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]),
   )
+  let uploaded = null
   try {
+    const picked = content.image?.blob ? content.image : null
+    if (picked) {
+      uploaded = await uploadPosterImage(props.event.id, picked.blob)
+      content.image = { ...uploaded, width: picked.width, height: picked.height }
+    }
     await savePoster(props.event.id, {
       content,
       price: price.value.trim() === '' ? null : Number(price.value),
       publish: publish.value,
     })
+    // The replaced or removed image isn't needed any more.
+    if (savedImagePath && savedImagePath !== content.image?.path) {
+      deletePosterImage(savedImagePath).catch((e) =>
+        console.error('Deleting the old poster image failed', e),
+      )
+    }
+    savedImagePath = content.image?.path ?? null
+    if (picked) setImage(content.image)
+    uploaded = null
     saved = snapshot()
     dirty.value = false
     submitted.value = false
@@ -118,6 +165,7 @@ async function save() {
   } catch (e) {
     console.error('Saving the poster failed', e)
     saveError.value = true
+    if (uploaded) deletePosterImage(uploaded.path).catch(() => {})
   } finally {
     saving.value = false
   }
@@ -236,6 +284,56 @@ const heading = 'm-0 mb-2 text-[16px] font-semibold text-ink'
         v-model:template-id="form.packingTemplateId"
         :templates="templates"
       />
+
+      <FormField v-slot="{ id }" label="Poznámka" rich-text class="mt-5">
+        <textarea
+          :id="id"
+          v-model="form.note"
+          rows="3"
+          maxlength="2000"
+          placeholder="Cena je orientační, upřesníme ji podle počtu přihlášených."
+          class="field-input resize-y"
+        />
+      </FormField>
+
+      <div class="mt-3.5 flex flex-col gap-[7px]">
+        <span class="text-[15px] font-medium text-ink">Obrázek</span>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <img
+            v-if="form.image"
+            :src="form.image.url"
+            alt="Obrázek na plakátku"
+            class="block h-[88px] w-auto max-w-[160px] rounded-[2px] bg-paper object-contain p-1 shadow-[0_6px_14px_rgba(34,48,31,.1)]"
+            data-testid="poster-image"
+          />
+          <div class="flex flex-col items-start">
+            <input
+              ref="imageInput"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              class="sr-only"
+              aria-label="Obrázek na plakátek"
+              data-testid="poster-image-input"
+              @change="pickImage"
+            />
+            <button type="button" class="btn-link text-[14.5px]" @click="imageInput.click()">
+              {{ form.image ? 'změnit obrázek' : 'nahrát obrázek' }}
+            </button>
+            <button
+              v-if="form.image"
+              type="button"
+              class="btn-link py-0.5 text-[14.5px] text-red! hover:text-ink!"
+              @click="removeImage"
+            >
+              odebrat obrázek
+            </button>
+          </div>
+        </div>
+        <p v-if="imageError" role="alert" class="m-0 text-sm text-red">{{ imageError }}</p>
+        <p class="m-0 text-[14px] text-[#8a7b5e]">
+          Na plakátku bude malý náhled na konci, kliknutím se zvětší.
+        </p>
+      </div>
 
       <div
         class="mt-5 flex flex-wrap items-center gap-x-[18px] gap-y-3 border-t border-dashed border-line-soft pt-4"

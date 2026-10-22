@@ -2,11 +2,12 @@
 import { computed } from 'vue'
 import AudienceTag from '@/components/parent/AudienceTag.vue'
 import RichText from '@/components/RichText.vue'
+import PosterImage from './PosterImage.vue'
 import { formatRange, organizerNames } from '@/components/parent/parentText'
 import { isHttpUrl, meetingText, packingSentence, priceText, returnText } from './posterText'
 
-// Poster text: title, date, intro and the practical lines. Lines without a
-// value are left out.
+// Poster text: title, date, intro, the practical lines, then the note and the
+// image. Lines without a value are left out.
 const props = defineProps({
   event: { type: Object, required: true },
   poster: { type: Object, required: true },
@@ -59,6 +60,14 @@ const lines = computed(() =>
         <dd class="inline">{{ line.text }}</dd>
       </div>
     </dl>
+
+    <p
+      v-if="poster.note"
+      class="m-0 mt-[22px] border-l-[3px] border-gold py-0.5 pl-4 text-[17px] leading-[1.6] whitespace-pre-line text-pretty text-ink"
+    >
+      <RichText :text="poster.note" />
+    </p>
+    <PosterImage v-if="poster.image?.url" :image="poster.image" class="mt-[22px]" />
 
     <p v-if="organizers.length" class="m-0 mt-[26px] font-hand text-[24px] text-ink">
       Těší se na vás {{ organizerNames(organizers) }}

@@ -52,3 +52,9 @@ export function formatEventDates(start, end = start) {
     start.slice(5, 7) === end.slice(5, 7) ? `${Number(start.slice(8))}.` : shortDay(start)
   return `${from}–${shortDay(end)} ${year}`
 }
+
+// Poster image (SPEC §4.3): resized in the browser to a JPEG with this long
+// edge, stored at `posters/{eventId}/{fileId}.jpg`.
+export const POSTER_IMAGE_EDGE = 2048
+export const MAX_POSTER_IMAGE_BYTES = 5 * 1024 * 1024
+export const posterImagePath = (eventId, fileId) => `posters/${eventId}/${fileId}.jpg`

@@ -6,6 +6,8 @@
 // children from `scripts/seed-members.js`, activity and packing templates from
 // `scripts/seed-activity.js`.
 
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import {
   SCREENSHOTS,
   APP_URL,
@@ -23,6 +25,18 @@ import {
 import { addDays, EVENTS, PACKING_TEMPLATES } from '../scripts/seed-activity.js'
 
 const PASSWORD = 'heslo1234'
+const BUCKET = `${process.env.VITE_FIREBASE_PROJECT_ID ?? 'demo-zareweb'}.appspot.com`
+const STORAGE = `http://127.0.0.1:9199/v0/b/${BUCKET}/o`
+
+// sharp is a dependency of the functions.
+const require = createRequire(new URL('../functions/package.json', import.meta.url))
+const sharp = (await import(pathToFileURL(require.resolve('sharp')).href)).default
+const jpeg = (width, height, color) =>
+  sharp({ create: { width, height, channels: 3, background: color } })
+    .jpeg()
+    .toBuffer()
+const storageFile = (path, headers) =>
+  fetch(`${STORAGE}/${encodeURIComponent(path)}?alt=media`, { headers })
 const today = pragueToday()
 const dayLabel = (iso) => iso.split('-').map(Number).reverse().join('. ')
 const formatDay = (iso) => `${Number(iso.slice(8))}. ${Number(iso.slice(5, 7))}.`
@@ -224,6 +238,19 @@ export default async function events({ browser, check }) {
     await poster.getByRole('button', { name: 'odebrat pláštěnka' }).click()
     await poster.getByLabel('Přidat věc').fill('píšťalka')
     await poster.getByLabel('Přidat věc').press('Enter')
+    await poster.getByLabel('Poznámka').fill('Cena je <i>orientační</i>.')
+    await poster
+      .getByTestId('poster-image-input')
+      .setInputFiles([{ name: 'IMG_0001.HEIC', mimeType: '', buffer: Buffer.from('heic') }])
+    await poster.getByRole('alert').waitFor()
+    check('image: HEIC rejected', (await poster.getByRole('alert').innerText()).includes('HEIC'))
+    await poster
+      .getByTestId('poster-image-input')
+      .setInputFiles([
+        { name: 'mapa.png', mimeType: 'image/png', buffer: await jpeg(3000, 1500, '#c9a45c') },
+      ])
+    await poster.getByTestId('poster-image').waitFor()
+    check('image: preview shown before saving', true)
     check(
       'poster: unsaved changes shown',
       (await poster.getByTestId('poster-state').innerText()) === 'neuložené změny',
@@ -252,9 +279,28 @@ export default async function events({ browser, check }) {
         fieldValue(content.intro) === 'Vylezeme na <b>Sněžku</b>.' &&
         fieldValue(content.meetAtPamatnik) === '07:30' &&
         fieldValue(content.packingTemplateId) === 'seed-jednodenni' &&
-        values(content.packingItems).join() === wantItems.join(),
+        values(content.packingItems).join() === wantItems.join() &&
+        fieldValue(content.note) === 'Cena je <i>orientační</i>.',
+    )
+    const image = content.image?.mapValue?.fields ?? {}
+    const imagePath = fieldValue(image.path) ?? ''
+    const stored = await storageFile(imagePath, { Authorization: 'Bearer owner' })
+    const meta = stored.ok ? await sharp(Buffer.from(await stored.arrayBuffer())).metadata() : {}
+    check(
+      'image: resized to 2048 px JPEG in Storage',
+      imagePath.startsWith(`posters/${eventId}/`) &&
+        fieldValue(image.width) === '2048' &&
+        fieldValue(image.height) === '1024' &&
+        meta.width === 2048 &&
+        meta.format === 'jpeg',
+      `${imagePath} ${meta.width}×${meta.height} ${meta.format}`,
     )
     const asParent = { Authorization: `Bearer ${parent.idToken}` }
+    check(
+      'image: a parent cannot read the draft image',
+      (await storageFile(imagePath, { Authorization: `Firebase ${parent.idToken}` })).status ===
+        403,
+    )
     check(
       'poster: a parent cannot read the draft',
       (await getDoc(`${path}/poster/content`, asParent)) === null,
@@ -272,6 +318,31 @@ export default async function events({ browser, check }) {
     check(
       'poster: a parent can read the published poster',
       (await getDoc(`${path}/poster/content`, asParent)) !== null,
+    )
+    check(
+      'image: a parent can read the published image',
+      (await storageFile(imagePath, { Authorization: `Firebase ${parent.idToken}` })).ok,
+    )
+
+    // Replacing the image deletes the old file.
+    await poster
+      .getByTestId('poster-image-input')
+      .setInputFiles([
+        { name: 'mapa2.jpg', mimeType: 'image/jpeg', buffer: await jpeg(800, 1200, '#4f7a4a') },
+      ])
+    await poster.getByRole('button', { name: 'uložit' }).click()
+    const replaced = await until(async () => {
+      const c = await getDoc(`${path}/poster/content`)
+      const p = fieldValue(c.image?.mapValue?.fields?.path)
+      return p && p !== imagePath ? p : null
+    })
+    check(
+      'image: replaced, old file deleted',
+      !!replaced &&
+        (await until(
+          async () =>
+            (await storageFile(imagePath, { Authorization: 'Bearer owner' })).status === 404,
+        )),
     )
     await page.screenshot({ path: `${SCREENSHOTS}events-detail.png`, fullPage: true })
   }
@@ -466,7 +537,7 @@ export default async function events({ browser, check }) {
         [...document.querySelectorAll('a, button, input, select')]
           .filter((el) => {
             const r = el.getBoundingClientRect()
-            return r.width > 0 && r.height < 24 && !el.closest('p')
+            return r.width > 0 && r.height < 24 && !el.closest('p') && !el.matches('.sr-only')
           })
           .map((el) => el.textContent.trim() || el.name || el.type),
       )

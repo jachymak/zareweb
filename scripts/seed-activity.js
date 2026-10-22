@@ -134,6 +134,7 @@ export const STREDOHORI_POSTER = {
   food: 'svačina na sobotu, zbytek vaříme',
   packingTemplateId: null,
   packingItems: ['spacák', 'karimatka', 'hygienické potřeby', 'náhradní tričko', 'lahev s pitím'],
+  note: 'Na chatě jsou kamna, přibalte i <b>teplé ponožky</b>. Ptejte se klidně i Evy (+420 777 123 456).',
 }
 
 // `participants`: { memberId: fields }; `poster`: poster content (default for published ones). Children: 900102 Sojka (vlc), 900201 Bobr (ss).
