@@ -8,6 +8,9 @@ import leto2560 from '@/assets/public/intro-leto-2560.webp'
 import podzim1280 from '@/assets/public/intro-podzim-1280.webp'
 import podzim1920 from '@/assets/public/intro-podzim-1920.webp'
 import podzim2280 from '@/assets/public/intro-podzim-2280.webp'
+import zima1280 from '@/assets/public/intro-zima-1280.webp'
+import zima1920 from '@/assets/public/intro-zima-1920.webp'
+import zima2280 from '@/assets/public/intro-zima-2280.webp'
 
 // Full-screen painting over the public home (SPEC §2.1). The page is already
 // rendered underneath; „hurá na web“ zooms the painting away to reveal it.
@@ -31,6 +34,14 @@ const paintings = {
     look: 'contrast-[1.1] object-[70%_50%]',
     // the light meadow needs a darker corner behind the text
     shade: 'bg-[radial-gradient(ellipse_at_0%_100%,rgba(18,26,20,.84),rgba(18,26,20,0)_72%)]',
+  },
+  zima: {
+    srcset: `${zima1280} 1280w, ${zima1920} 1920w, ${zima2280} 2280w`,
+    src: zima1920,
+    // keep the church on the hill in view on a narrow screen
+    look: 'contrast-[1.1] object-[82%_50%]',
+    // the text sits on bright snow
+    shade: 'bg-[radial-gradient(ellipse_at_0%_100%,rgba(20,28,38,.88),rgba(20,28,38,0)_72%)]',
   },
 }
 // Months 1–12 → season: Dec–Feb winter, Mar–May spring, Jun–Aug summer, Sep–Nov autumn.
