@@ -20,11 +20,14 @@ const loaded = ref(false)
 
 // One painting per season, picked by the month; a season without its own
 // painting shows the summer one.
+// `edges`: the colours of its top and bottom edge as a phone shows it (with the
+// shade), for the browser bars around it (see below).
 const paintings = {
   leto: {
     srcset: `${leto1280} 1280w, ${leto1920} 1920w, ${leto2560} 2560w`,
     src: leto1920,
     look: 'contrast-[1.22]',
+    edges: ['#5b5d4b', '#646a5b'],
     shade: 'bg-[radial-gradient(ellipse_at_0%_100%,rgba(18,26,20,.72),rgba(18,26,20,0)_70%)]',
   },
   podzim: {
@@ -32,6 +35,7 @@ const paintings = {
     src: podzim1920,
     // keep the church in view on a narrow screen
     look: 'contrast-[1.1] object-[70%_50%]',
+    edges: ['#999eb4', '#78754e'],
     // the light meadow needs a darker corner behind the text
     shade: 'bg-[radial-gradient(ellipse_at_0%_100%,rgba(18,26,20,.84),rgba(18,26,20,0)_72%)]',
   },
@@ -40,6 +44,7 @@ const paintings = {
     src: zima1920,
     // keep the church on the hill in view on a narrow screen
     look: 'contrast-[1.1] object-[82%_50%]',
+    edges: ['#7693b2', '#68707b'],
     // the text sits on bright snow
     shade: 'bg-[radial-gradient(ellipse_at_0%_100%,rgba(20,28,38,.88),rgba(20,28,38,0)_72%)]',
   },
@@ -54,17 +59,45 @@ function season() {
   return SEASONS[Math.floor((month % 12) / 3)]
 }
 const painting = paintings[season()] ?? paintings.leto
+// Shown until the image loads. A gradient, not a background colour: Safari on a
+// Mac would colour its tab bar with a solid one.
+const backdrop = `linear-gradient(${painting.edges[0]}, ${painting.edges[1]})`
 // The image covers the screen, so on a tall screen it is wider than the viewport.
 const sizes = 'max(100vw, 177vh)'
+
+// Phone browsers tint their bars from the page, not from the picture: Safari 26
+// the top one from what a fixed element shows at the top edge (so a thin strip
+// lies on top of the painting) and the bottom one from the page background,
+// older ones from theme-color. All get the painting's edge colours only while
+// the painting is open.
+let themeMeta = null
+// Only on touch screens: Safari on a Mac would colour its tab bar too.
+const touch = matchMedia('(pointer: coarse)').matches
+function tintBars(on) {
+  if (!touch) return
+  if (on && !themeMeta) {
+    themeMeta = document.createElement('meta')
+    themeMeta.name = 'theme-color'
+    themeMeta.content = painting.edges[0]
+    document.head.append(themeMeta)
+  } else if (!on && themeMeta) {
+    themeMeta.remove()
+    themeMeta = null
+  }
+  for (const el of [document.documentElement, document.body])
+    el.style.backgroundColor = on ? painting.edges[1] : ''
+}
 
 // The page underneath must not scroll while the intro covers it.
 const lockScroll = (locked) => (document.documentElement.style.overflow = locked ? 'hidden' : '')
 onMounted(() => {
   lockScroll(true)
+  tintBars(true)
   window.addEventListener('keydown', onKey)
 })
 onBeforeUnmount(() => {
   lockScroll(false)
+  tintBars(false)
   window.removeEventListener('keydown', onKey)
 })
 
@@ -79,6 +112,7 @@ function onKey(e) {
 function enter() {
   open.value = false
   lockScroll(false)
+  tintBars(false)
   window.removeEventListener('keydown', onKey)
 }
 </script>
@@ -90,7 +124,7 @@ function enter() {
       leave-to-class="scale-110 -translate-y-10 opacity-0 motion-reduce:scale-100 motion-reduce:translate-y-0"
       @after-leave="gone = true"
     >
-      <div v-if="open" class="absolute inset-0 bg-[#2b3a33]">
+      <div v-if="open" class="absolute inset-0" :style="{ backgroundImage: backdrop }">
         <img
           :srcset="painting.srcset"
           :sizes="sizes"
@@ -179,5 +213,17 @@ function enter() {
         </button>
       </div>
     </Transition>
+
+    <!-- thin strips in the edge colours on top, for Safari's bars (touch screens only, a mouse screen would show them) -->
+    <template v-if="open">
+      <div
+        class="fixed inset-x-0 top-0 hidden h-1 pointer-coarse:block"
+        :style="{ backgroundColor: painting.edges[0] }"
+      />
+      <div
+        class="fixed inset-x-0 bottom-0 hidden h-1 pointer-coarse:block"
+        :style="{ backgroundColor: painting.edges[1] }"
+      />
+    </template>
   </div>
 </template>
