@@ -1,15 +1,17 @@
 <script setup>
-import { toRef } from 'vue'
+import { onMounted, onUnmounted, ref, toRef } from 'vue'
 import { useTripList } from '@/composables/useTripList'
 import { formatDay } from '@/components/parent/parentText'
 import { formatCzk } from './attendanceText'
 import TripChildPicker from './TripChildPicker.vue'
 import TripChildRow from './TripChildRow.vue'
 import SaveStatus from './SaveStatus.vue'
+import { subscribeDiets } from '@/services/diets'
 
 // Who goes and settling the money, at home (SPEC §4.2 „přihlášky a platby“):
 // a row per child on the list, the others are signed up through a picker.
-// Every change saves at once.
+// Every change saves at once. Food allergies filled in by the parents are
+// shown at each child.
 const props = defineProps({
   attendance: { type: Object, required: true }, // reactive(useAttendance())
   trip: { type: Object, required: true },
@@ -21,6 +23,16 @@ const { participant, listed, others, summary, showTroop, update } = useTripList(
   toRef(props, 'trip'),
 )
 const signUp = (memberId, value) => a.setTripSignedUp(props.trip, memberId, value)
+
+const diets = ref({}) // { memberId: diets doc }
+let unsubscribe = null
+onMounted(() => {
+  unsubscribe = subscribeDiets(
+    (byId) => (diets.value = byId),
+    (e) => console.error('Loading diets failed', e),
+  )
+})
+onUnmounted(() => unsubscribe?.())
 </script>
 
 <template>
@@ -52,6 +64,7 @@ const signUp = (memberId, value) => a.setTripSignedUp(props.trip, memberId, valu
       :participant="participant(m)"
       :price="trip.price ?? null"
       :show-troop="showTroop"
+      :diet="diets[m.id] ?? null"
       @update="(fields) => update(m, fields)"
       @sign-up="(value) => signUp(m.id, value)"
     />

@@ -5,22 +5,26 @@ import HandDrawnBox from '@/components/HandDrawnBox.vue'
 import AudienceTag from './AudienceTag.vue'
 import FamilyContacts from './FamilyContacts.vue'
 import ExcuseToday from './ExcuseToday.vue'
+import DietNote from './DietNote.vue'
 import { MEETING_DAYS, campRequirementText } from './parentText'
 import { nicknameOf } from '@shared/names'
 
 // One card per child: meeting day, attendance and trips this school year, the
 // excuse from today's meeting — active on the child's meeting day, else greyed
 // out with when it can be used. The leaders' preview shows it active on other
-// days too, as a sample. Below the camp requirement and the family's contacts.
+// days too, as a sample. Then the food allergies — a prompt until filled in,
+// then one quiet line. Below the camp requirement and the family's contacts.
 const props = defineProps({
-  stats: { type: Array, required: true }, // [{ member, percent, trips, excuse, dayToday }]
+  stats: { type: Array, required: true }, // [{ member, percent, trips, excuse, dayToday, diet }]
   settings: { type: Object, required: true }, // camp requirement per troop
   webAdmin: { type: Object, default: null }, // { name, email } — for the family's contacts
   excusing: { type: Set, default: () => new Set() }, // memberIds being saved
   excuseErrors: { type: Object, default: () => ({}) },
+  dietSaving: { type: Set, default: () => new Set() }, // memberIds being saved
+  dietErrors: { type: Object, default: () => ({}) },
   preview: { type: Boolean, default: false },
 })
-defineEmits(['excuse'])
+defineEmits(['excuse', 'diet'])
 
 // The camp requirement of the children's troops — one line when it is the same,
 // else one per troop with its name.
@@ -49,7 +53,7 @@ const tintOf = (troop) => TINTS[troop] ?? { stroke: '#b9a97f', fill: 'var(--colo
   <div>
     <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,236px),1fr))] gap-3.5">
       <HandDrawnBox
-        v-for="{ member, percent, trips, excuse, dayToday } in stats"
+        v-for="{ member, percent, trips, excuse, dayToday, diet } in stats"
         :key="member.id"
         :stroke="tintOf(member.troop).stroke"
         :fill="tintOf(member.troop).fill"
@@ -94,6 +98,14 @@ const tintOf = (troop) => TINTS[troop] ?? { stroke: '#b9a97f', fill: 'var(--colo
             :preview="preview"
             @excuse="(reason) => $emit('excuse', member, reason)"
             @cancel="$emit('excuse', member, null)"
+          />
+          <DietNote
+            :member="member"
+            :diet="diet"
+            :saving="dietSaving.has(member.id)"
+            :error="!!dietErrors[member.id]"
+            :preview="preview"
+            @save="(text) => $emit('diet', member, text)"
           />
         </article>
       </HandDrawnBox>

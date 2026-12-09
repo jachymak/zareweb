@@ -151,3 +151,7 @@ export const previewSignUpText = (nickname, signedUp) =>
 export const previewExcuseText = (nickname, excused) =>
   `Tohle je jen náhled, tady se nic neuloží. Rodič tímhle tlačítkem ${nickname} ` +
   `${excused ? 'omluvenku z dnešní schůzky zruší' : 'omluví z dnešní schůzky'} — a vy to pak uvidíte v docházce.`
+
+export const previewDietText = (nickname) =>
+  `Tohle je jen náhled, tady se nic neuloží. Rodič tady vyplní, co ${nickname} nesmí jíst ` +
+  `(nebo že nemá žádné omezení) — a vy to pak uvidíte v přihláškách výpravy.`

@@ -85,6 +85,22 @@ service cloud.firestore {
       }
     }
 
+    // Food allergies / intolerances of a child, id = member id (SPEC §3.1):
+    // the child's parents and the admin write them, leaders read.
+    match /diets/{memberId} {
+      function validDiet(d) {
+        return d.keys().hasOnly(['none', 'text', 'updatedBy', 'updatedAt'])
+          && d.none is bool && d.text is string && d.text.size() <= 300
+          && (d.none ? d.text == '' : d.text.size() > 0)
+          && d.updatedBy == request.auth.uid && d.updatedAt == request.time;
+      }
+
+      allow read: if isLeader() || isParentOf(memberId);
+      allow create, update: if (isAdmin() || isParentOf(memberId))
+        && validDiet(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
     // Parent invitations sent from Administration (inviteParent only).
     match /invitations/{email} {
       allow read: if isAdmin();

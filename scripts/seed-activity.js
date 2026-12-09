@@ -3,7 +3,7 @@
 // events with sign-ups and attendance, news, and recorded meetings of this
 // school year. Dates are relative to today, so the data always has upcoming,
 // open, closed and past events. Replaces `skautisPeople`, `contacts`, `events`
-// (incl. posters and participants), `news`, `meetings`, `excuses` and `packingTemplates`, and links the test
+// (incl. posters and participants), `news`, `meetings`, `excuses`, `diets` and `packingTemplates`, and links the test
 // leader accounts to their skautIS person.
 // Run after `seed-members.js`. Usage: npm run seed:activity. Writes bypass security rules.
 
@@ -445,6 +445,14 @@ async function clear(collection, subcollections = []) {
   }
 }
 
+// Food allergies filled in by parents (SPEC §3.1); Sojka (900102) is left
+// unfilled, so the parent home shows the prompt.
+export const DIETS = {
+  900201: { none: false, text: 'bez lepku' },
+  900101: { none: false, text: 'alergie na ořechy' },
+  900103: { none: true, text: '' },
+}
+
 // ---- seed ----
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -456,7 +464,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     .filter((m) => m.active)
 
   await clear('skautisPeople', ['private'])
-  for (const c of ['contacts', 'sharedContacts', 'news', 'meetings', 'excuses', 'packingTemplates'])
+  for (const c of [
+    'contacts',
+    'sharedContacts',
+    'news',
+    'meetings',
+    'excuses',
+    'diets',
+    'packingTemplates',
+  ])
     await clear(c)
   await clear('events', ['participants', 'poster'])
 
@@ -569,4 +585,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     })
   }
   console.log(`${excuses.length} excuses`)
+
+  for (const [memberId, diet] of Object.entries(DIETS)) {
+    await put(`diets/${memberId}`, { ...diet, updatedBy: 'seed', updatedAt: now })
+  }
+  console.log(`${Object.keys(DIETS).length} diets`)
 }

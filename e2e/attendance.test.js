@@ -13,6 +13,7 @@ import {
   SCREENSHOTS,
   clearAuthAccounts,
   clearCollection,
+  deleteDoc,
   FIRESTORE,
   fieldValue,
   horizontalOverflow,
@@ -433,6 +434,22 @@ export default async function attendance({ browser, check }) {
       'trips: cash in hand sums the paid amounts',
       await until(async () => (await page.getByTestId('trip-cash').innerText()) === '250 Kč'),
     )
+
+    // Food allergies from the parents, followed live; nothing for „bez omezení“.
+    check('trips: no diet tag without allergies', (await sojka.getByTestId('diet').count()) === 0)
+    await patchDoc('diets/900102', {
+      none: { booleanValue: false },
+      text: { stringValue: 'bez laktózy' },
+    })
+    check(
+      'trips: the diet shows next to the child, live',
+      await until(async () =>
+        (await sojka.getByTestId('diet').count())
+          ? (await sojka.getByTestId('diet').innerText()) === 'jídlo: bez laktózy'
+          : false,
+      ),
+    )
+    await deleteDoc('diets/900102')
 
     // A late sign-up by the leader through the picker, and off again.
     const liskaPath = 'events/seed-sarka/participants/900103'

@@ -507,6 +507,107 @@ export default async function parent({ browser, check }) {
     runScript('seed-members.js')
   }
 
+  // ---- food allergies on the child cards ----
+  {
+    const dietDoc = async (memberId) => {
+      const res = await fetch(`${FIRESTORE}/diets/${memberId}`, {
+        headers: { Authorization: 'Bearer owner' },
+      })
+      return res.ok ? (await res.json()).fields : null
+    }
+    await deleteDoc('diets/900102')
+    const { ctx, page, errors } = await openAsParent(browser)
+    const sojka = page.getByRole('article', { name: 'Sojka', exact: true })
+    const bobr = page.getByRole('article', { name: 'Bobr', exact: true })
+    check(
+      'diet: not filled in → visible prompt with „vyplnit“',
+      (await sojka.getByTestId('diet-state').innerText()).includes('zatím nevyplněno') &&
+        (await sojka.getByRole('button', { name: 'vyplnit' }).isVisible()),
+    )
+    check(
+      'diet: filled in → one quiet line with „upravit“',
+      (await bobr.getByTestId('diet-state').innerText()).startsWith('jídlo: bez lepku') &&
+        (await bobr.getByRole('button', { name: 'vyplnit' }).count()) === 0,
+    )
+    await sojka.getByRole('button', { name: 'vyplnit' }).click()
+    await sojka.getByLabel('Alergie a jídlo').fill('  bez laktózy ')
+    await sojka.getByRole('button', { name: 'uložit' }).click()
+    const { uid } = await signInRest(EMAIL, PASSWORD)
+    check(
+      'diet: saved, trimmed, by the parent',
+      await until(async () => {
+        const d = await dietDoc('900102')
+        return (
+          fieldValue(d?.text) === 'bez laktózy' &&
+          fieldValue(d?.none) === false &&
+          fieldValue(d?.updatedBy) === uid
+        )
+      }),
+    )
+    check(
+      'diet: shown quietly once saved',
+      await until(async () =>
+        (await sojka.getByTestId('diet-state').innerText()).startsWith('jídlo: bez laktózy'),
+      ),
+    )
+    await sojka.getByRole('button', { name: 'upravit' }).click()
+    check(
+      'diet: „upravit“ opens the form with the text',
+      (await sojka.getByLabel('Alergie a jídlo').inputValue()) === 'bez laktózy',
+    )
+    await sojka.getByRole('button', { name: 'nemá žádné omezení' }).click()
+    check(
+      'diet: „nemá žádné omezení“ saved and shown',
+      (await until(async () => fieldValue((await dietDoc('900102'))?.none) === true)) &&
+        (await until(async () =>
+          (await sojka.getByTestId('diet-state').innerText()).startsWith('jídlo: bez omezení'),
+        )),
+    )
+    check('diet: no console errors', errors.length === 0, errors.join(' | '))
+    await ctx.close()
+
+    const mobile = await openAsParent(browser, { width: 360, height: 800, mobile: true })
+    await deleteDoc('diets/900102')
+    await mobile.page.reload()
+    await mobile.page.getByRole('heading', { name: 'Výpravník' }).waitFor()
+    check(
+      'diet: mobile 360 without overflow',
+      (await mobile.page
+        .getByRole('article', { name: 'Sojka', exact: true })
+        .getByRole('button', { name: 'vyplnit' })
+        .isVisible()) && (await horizontalOverflow(mobile.page)) <= 0,
+    )
+    await mobile.page.screenshot({ path: `${SCREENSHOTS}parent-diet-360.png`, fullPage: true })
+    await mobile.ctx.close()
+
+    // Rules: own children only, valid fields.
+    const { idToken } = await signInRest(EMAIL, PASSWORD)
+    const db = FIRESTORE.split('/v1/')[1]
+    const write = (memberId, none, text, by = uid) =>
+      commitAs(idToken, [
+        {
+          update: {
+            name: `${db}/diets/${memberId}`,
+            fields: {
+              none: { booleanValue: none },
+              text: { stringValue: text },
+              updatedBy: { stringValue: by },
+            },
+          },
+          updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+        },
+      ])
+    check('rules: diet of own child → allowed', (await write('900102', false, 'ořechy')) === 200)
+    check('rules: diet of other child → denied', (await write('900103', false, 'ořechy')) === 403)
+    check('rules: diet empty text → denied', (await write('900102', false, '')) === 403)
+    check('rules: diet none with text → denied', (await write('900102', true, 'x')) === 403)
+    check(
+      'rules: diet as someone else → denied',
+      (await write('900102', false, 'x', 'someone')) === 403,
+    )
+    await deleteDoc('diets/900102')
+  }
+
   // ---- relevance: only a vlc child ----
   {
     await patchDoc('members/900201', { parentUids: { arrayValue: { values: [] } } })

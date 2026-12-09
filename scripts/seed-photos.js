@@ -186,6 +186,8 @@ async function main() {
   )
   const uid = await leaderUid()
 
+  // Every photo to upload: { photoId, path, data, metadata }.
+  const uploads = []
   for (const { count, days, ...album } of ALBUMS) {
     const { id, ...fields } = album
     await db.doc(`albums/${id}`).set({
@@ -201,32 +203,64 @@ async function main() {
     for (let i = 0; i < count; i++) {
       const photoId = db.collection('albums').doc().id
       const filename = `IMG_${4100 + i}.jpg`
-      await bucket
-        .file(originalPath(id, photoId, 'image/jpeg'))
-        .save(await samplePhoto({ ...album, count, days }, i), {
-          resumable: false,
-          metadata: {
-            contentType: 'image/jpeg',
-            contentDisposition: `attachment; filename="${filename}"`,
-            metadata: { albumId: id, uploadedBy: uid, originalFilename: filename },
-          },
-        })
+      uploads.push({
+        photoId,
+        path: originalPath(id, photoId, 'image/jpeg'),
+        data: await samplePhoto({ ...album, count, days }, i),
+        metadata: {
+          contentType: 'image/jpeg',
+          contentDisposition: `attachment; filename="${filename}"`,
+          metadata: { albumId: id, uploadedBy: uid, originalFilename: filename },
+        },
+      })
     }
   }
 
-  // processPhoto runs in the Functions emulator; wait for it.
-  const expected = ALBUMS.reduce((sum, a) => sum + a.count, 0)
-  const end = Date.now() + 180000
-  let done = 0
-  while (Date.now() < end) {
-    done = (await db.collectionGroup('photos').where('status', '==', 'ready').count().get()).data()
-      .count
-    if (done >= expected) break
-    await new Promise((r) => setTimeout(r, 1000))
+  async function upload(list) {
+    for (const { path, data, metadata } of list)
+      await bucket.file(path).save(data, { resumable: false, metadata })
   }
-  if (done < expected) {
+  const ready = async () =>
+    new Set(
+      (await db.collectionGroup('photos').where('status', '==', 'ready').get()).docs.map(
+        (d) => d.id,
+      ),
+    )
+  // processPhoto runs in the Functions emulator; wait until `list` is processed.
+  async function waitFor(list, ms) {
+    const end = Date.now() + ms
+    for (;;) {
+      const done = await ready()
+      const missing = list.filter((u) => !done.has(u.photoId))
+      if (!missing.length || Date.now() > end) return missing
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+  }
+
+  // In small batches, each processed before the next: every upload (and the
+  // previews the function saves) starts its own worker in the Functions
+  // emulator, and dozens at once overload it — workers then fail to load and
+  // their events are lost. A lost one is uploaded again.
+  const BATCH = 4
+  const missing = []
+  for (let i = 0; i < uploads.length; i += BATCH) {
+    const batch = uploads.slice(i, i + BATCH)
+    await upload(batch)
+    let left = await waitFor(batch, 60000)
+    for (let attempt = 0; left.length && attempt < 2; attempt++) {
+      await upload(left)
+      left = await waitFor(left, 60000)
+    }
+    missing.push(...left)
+    process.stdout.write(
+      `\r${i + batch.length - missing.length} / ${uploads.length} photos processed`,
+    )
+  }
+  process.stdout.write('\n')
+  const expected = uploads.length
+  if (missing.length) {
     console.error(
-      `Only ${done} of ${expected} photos processed — is the Functions emulator running?`,
+      `Only ${expected - missing.length} of ${expected} photos processed — is the Functions emulator running?`,
     )
     process.exit(1)
   }

@@ -43,6 +43,9 @@ const {
   excusing,
   excuseErrors,
   setExcused,
+  dietSaving,
+  dietErrors,
+  saveDiet,
 } = useParentArea(props.loadChildren)
 
 const posterQuery = computed(() => (props.previewOf ? { nahled: props.previewOf } : {}))
@@ -78,7 +81,10 @@ const section = 'mx-auto max-w-[960px] px-4 sm:px-6'
           :excusing="excusing"
           :excuse-errors="excuseErrors"
           :preview="!!previewOf"
+          :diet-saving="dietSaving"
+          :diet-errors="dietErrors"
           @excuse="setExcused"
+          @diet="saveDiet"
         />
         <p v-else class="m-0 text-[16px] text-muted">
           K účtu nemáte přiřazené žádné dítě, a tak tu vidíte akce, aktuality a fotky obou oddílů.

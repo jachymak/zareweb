@@ -6,6 +6,7 @@ import { contactCard } from '@shared/contacts'
 import { meetsOn, weekdayOf } from '@shared/meetingDays'
 import { getParticipant, listEvents, setSignedUp } from '@/services/events'
 import { cancelExcuse, excuse, getExcuse } from '@/services/excuses'
+import { getDiet, getDietsOf, setDiet } from '@/services/diets'
 import { listMeetings } from '@/services/meetings'
 import { listNews } from '@/services/news'
 import { listAlbums } from '@/services/photos'
@@ -42,6 +43,7 @@ export function useParentArea(loadChildren) {
   const leaders = ref({}) // skautisPeople by id
   const participants = ref({}) // { eventId: { memberId: doc | null } }
   const excuses = ref({}) // today's excuse per child with a meeting today: { memberId: doc | null }
+  const diets = ref({}) // { memberId: diets doc | null }
 
   const childTroops = computed(() => [...new Set(children.value.map((c) => c.troop))])
   // Troops whose events, news and albums are shown: the children's, or both
@@ -80,7 +82,10 @@ export function useParentArea(loadChildren) {
       leaders.value = Object.fromEntries(people.map((p) => [p.id, p]))
       meetings.value = meetingLists.flat()
       participants.value = await loadParticipants(eventList)
-      excuses.value = await loadExcuses()
+      ;[excuses.value, diets.value] = await Promise.all([
+        loadExcuses(),
+        getDietsOf(children.value.map((c) => c.id)),
+      ])
     } catch (e) {
       if (left) return
       console.error('Loading the parent area failed', e)
@@ -139,6 +144,7 @@ export function useParentArea(loadChildren) {
       percent: meetingStats(member, meetings.value).percent,
       trips: tripCount(member, pastEvents, participantOf),
       excuse: excuses.value[member.id],
+      diet: diets.value[member.id] ?? null,
       dayToday: !!member.meetingDay && member.meetingDay === weekdayOf(today),
     }))
   })
@@ -219,6 +225,29 @@ export function useParentArea(loadChildren) {
     }
   }
 
+  // ---- food allergies ----
+
+  const dietSaving = ref(new Set()) // memberIds being saved
+  const dietErrors = ref({}) // { memberId: true }
+
+  // `text` null = no restrictions; shown once read back, like an excuse.
+  async function saveDiet(member, text) {
+    if (dietSaving.value.has(member.id)) return
+    dietSaving.value = new Set(dietSaving.value).add(member.id)
+    dietErrors.value = { ...dietErrors.value, [member.id]: false }
+    try {
+      await setDiet(member.id, text)
+      diets.value = { ...diets.value, [member.id]: await getDiet(member.id) }
+    } catch (e) {
+      console.error('Saving the diet failed', e)
+      dietErrors.value = { ...dietErrors.value, [member.id]: true }
+    } finally {
+      const next = new Set(dietSaving.value)
+      next.delete(member.id)
+      dietSaving.value = next
+    }
+  }
+
   return {
     today,
     loading,
@@ -243,5 +272,8 @@ export function useParentArea(loadChildren) {
     excusing,
     excuseErrors,
     setExcused,
+    dietSaving,
+    dietErrors,
+    saveDiet,
   }
 }

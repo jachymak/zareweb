@@ -3,9 +3,11 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { AUDIENCES, WEEKDAY_NAMES } from '@/constants/troops'
 import { setMeetingDay, subscribeMembers } from '@/services/members'
+import { setDiet, subscribeDiets } from '@/services/diets'
 import { useLeaderTroopStore } from '@/stores/leaderTroop'
 import { useMeetingScheduleStore } from '@/stores/meetingSchedule'
 import TroopSwitch from '@/components/leader/TroopSwitch.vue'
+import DietForm from '@/components/parent/DietForm.vue'
 import { plural } from '@/components/parent/parentText'
 import { childName } from './accounts'
 import { nicknameOf } from '@shared/names'
@@ -14,6 +16,7 @@ import { nicknameOf } from '@shared/names'
 // the switch (shared with the other leader pages); a click on one
 // of the troop's days sets the child's meeting day (saved at once). Children
 // without a valid day are in no meeting's attendance, so they are highlighted.
+// Under the name what the child can't eat (filled in by the parents), editable.
 defineEmits(['open-tab'])
 
 const leaderTroop = useLeaderTroopStore()
@@ -26,9 +29,15 @@ const scheduleStore = useMeetingScheduleStore()
 const { schedule } = storeToRefs(scheduleStore)
 
 const members = ref(null)
+const diets = ref({}) // { memberId: diets doc }
 const loadError = ref('')
 let unsubscribe = null
+let unsubscribeDiets = null
 onMounted(() => {
+  unsubscribeDiets = subscribeDiets(
+    (byId) => (diets.value = byId),
+    (e) => console.error('Loading diets failed', e),
+  )
   scheduleStore.load()
   leaderTroop.init()
   unsubscribe = subscribeMembers(
@@ -39,7 +48,10 @@ onMounted(() => {
     },
   )
 })
-onUnmounted(() => unsubscribe?.())
+onUnmounted(() => {
+  unsubscribe?.()
+  unsubscribeDiets?.()
+})
 
 const hasValidDay = (m) => schedule.value[m.troop]?.days.includes(m.meetingDay)
 const ofTroop = (code) => (members.value ?? []).filter((m) => m.troop === code)
@@ -76,6 +88,29 @@ async function pick(member, day) {
     errorId.value = member.id
   } finally {
     busyId.value = null
+  }
+}
+
+// ---- food allergies (the live list brings the saved state) ----
+
+const dietOpen = ref(null) // memberId being edited
+const dietBusy = ref(null)
+const dietError = ref(null)
+
+const dietText = (d) =>
+  !d ? 'jídlo nevyplněné' : d.none ? 'jídlo bez omezení' : `jídlo: ${d.text}`
+
+async function saveDiet(member, text) {
+  dietOpen.value = null
+  dietBusy.value = member.id
+  dietError.value = null
+  try {
+    await setDiet(member.id, text)
+  } catch (e) {
+    console.error('Saving the diet failed', e)
+    dietError.value = member.id
+  } finally {
+    dietBusy.value = null
   }
 }
 </script>
@@ -174,6 +209,25 @@ async function pick(member, day) {
               <span v-if="errorId === m.id" role="alert" class="block text-[13.5px] text-red">
                 Nepovedlo se to uložit. Zkus to znovu.
               </span>
+              <span
+                v-if="dietOpen !== m.id"
+                class="block text-[13.5px]"
+                :class="diets[m.id] && !diets[m.id].none ? 'text-[#7a5408]' : 'text-muted-2'"
+                data-testid="diet"
+              >
+                {{ dietText(diets[m.id]) }}
+                <button
+                  type="button"
+                  :disabled="dietBusy === m.id"
+                  class="cursor-pointer border-0 bg-transparent p-0 pl-1 text-[13.5px] text-muted-2 underline decoration-[#c9bfa6] underline-offset-2 hover:text-ink disabled:cursor-wait"
+                  @click="dietOpen = m.id"
+                >
+                  {{ dietBusy === m.id ? 'ukládá se…' : 'upravit' }}
+                </button>
+              </span>
+              <span v-if="dietError === m.id" role="alert" class="block text-[13.5px] text-red">
+                Jídlo se nepovedlo uložit. Zkus to znovu.
+              </span>
             </span>
             <span class="flex gap-1.5" role="group" :aria-label="`Den schůzek — ${childName(m)}`">
               <button
@@ -194,6 +248,13 @@ async function pick(member, day) {
                 {{ WEEKDAY_NAMES[day] }}
               </button>
             </span>
+            <DietForm
+              v-if="dietOpen === m.id"
+              :diet="diets[m.id] ?? null"
+              class="flex-[1_1_100%] pb-1"
+              @save="(text) => saveDiet(m, text)"
+              @cancel="dietOpen = null"
+            />
           </li>
         </ul>
         <p v-else class="m-0 text-[15px] text-muted">

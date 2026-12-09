@@ -182,6 +182,30 @@ export default async function adminExtras({ browser, check: report }) {
       'children: a click on the chosen day clears it',
       await until(async () => (await getDoc('members/900101')).data?.meetingDay === null),
     )
+
+    // Food allergies under the name (seed: Žabka „alergie na ořechy“), editable.
+    check(
+      'children: the diet under the name',
+      (await zabka.getByTestId('diet').innerText()).startsWith('jídlo: alergie na ořechy'),
+    )
+    await zabka.getByRole('button', { name: 'upravit' }).click()
+    await zabka.getByLabel('Alergie a jídlo').fill('ořechy, kiwi')
+    await zabka.getByRole('button', { name: 'uložit' }).click()
+    check(
+      'children: the admin saves the diet, shown live',
+      (await until(async () => (await getDoc('diets/900101')).data?.text === 'ořechy, kiwi')) &&
+        (await until(async () =>
+          (await zabka.getByTestId('diet').innerText()).startsWith('jídlo: ořechy, kiwi'),
+        )),
+    )
+    const liska = page.getByTestId('child-900103')
+    check(
+      'children: „bez omezení“ and not filled in',
+      (await liska.getByTestId('diet').innerText()).startsWith('jídlo bez omezení') &&
+        (await page.getByTestId('child-900102').getByTestId('diet').innerText()).startsWith(
+          'jídlo nevyplněné',
+        ),
+    )
   }
 
   // ---- accounts: children without a parent account ----

@@ -5,11 +5,13 @@ import { nicknameOf } from '@shared/names'
 
 // One child in the trip overview: came, paid and the amount (defaults to the
 // event's price), and signing up or off (leaders can do it after the deadline).
+// What the child can't eat stands out next to the name.
 const props = defineProps({
   member: { type: Object, required: true },
   participant: { type: Object, default: null }, // events/{id}/participants/{memberId}
   price: { type: Number, default: null },
   showTroop: { type: Boolean, default: false }, // trips of both troops
+  diet: { type: Object, default: null }, // diets doc — shown only when the child can't eat something
 })
 const emit = defineEmits(['update', 'signUp']) // fields to save; new signedUp
 
@@ -51,6 +53,14 @@ const off = 'border-[#d6ccb4] bg-transparent text-muted'
       <AudienceTag v-if="showTroop" :audience="member.troop" class="self-center" />
       <span class="text-[13.5px] text-[#8a7b5e]">{{ member.firstName }} {{ member.lastName }}</span>
       <span v-if="!signedUp" class="text-[13px] text-red">nepřihlášen(a)</span>
+      <span
+        v-if="diet && !diet.none"
+        class="rounded-full bg-[#fbf1d6] px-2 py-px text-[13px] text-[#7a5408] ring-1 ring-[#e2c47a] ring-inset"
+        :title="`jídlo: ${diet.text}`"
+        data-testid="diet"
+      >
+        jídlo: {{ diet.text }}
+      </span>
     </span>
     <span class="flex flex-wrap items-center gap-[7px]">
       <button
