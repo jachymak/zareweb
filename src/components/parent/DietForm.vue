@@ -5,6 +5,7 @@ import { ref } from 'vue'
 // can't eat, or „nemá žádné omezení“. Used on the child card and in Administration.
 const props = defineProps({
   diet: { type: Object, default: null }, // diets doc, null = not filled in
+  withNone: { type: Boolean, default: true }, // offer „nemá žádné omezení“
 })
 const emit = defineEmits(['save', 'cancel']) // save: text, or null = no restrictions
 
@@ -35,6 +36,7 @@ const button =
       uložit
     </button>
     <button
+      v-if="withNone"
       type="button"
       :class="button"
       class="border-[#c9bfa6] bg-cream text-ink hover:border-ink"

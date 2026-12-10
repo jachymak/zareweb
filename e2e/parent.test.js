@@ -520,16 +520,24 @@ export default async function parent({ browser, check }) {
     const sojka = page.getByRole('article', { name: 'Sojka', exact: true })
     const bobr = page.getByRole('article', { name: 'Bobr', exact: true })
     check(
-      'diet: not filled in → visible prompt with „vyplnit“',
-      (await sojka.getByTestId('diet-state').innerText()).includes('zatím nevyplněno') &&
-        (await sojka.getByRole('button', { name: 'vyplnit' }).isVisible()),
+      'diet: not filled in → a question with „ne, jí všechno“ / „ano“',
+      (await sojka.getByTestId('diet-state').innerText()).includes(
+        'Má Sojka nějakou alergii nebo omezení v jídle?',
+      ) &&
+        (await sojka.getByRole('button', { name: 'ne, jí všechno' }).isVisible()) &&
+        (await sojka.getByRole('button', { name: 'ano', exact: true }).isVisible()),
     )
     check(
       'diet: filled in → one quiet line with „upravit“',
       (await bobr.getByTestId('diet-state').innerText()).startsWith('jídlo: bez lepku') &&
-        (await bobr.getByRole('button', { name: 'vyplnit' }).count()) === 0,
+        (await bobr.getByRole('button', { name: 'ano', exact: true }).count()) === 0,
     )
-    await sojka.getByRole('button', { name: 'vyplnit' }).click()
+    await sojka.getByRole('button', { name: 'ano', exact: true }).click()
+    check(
+      'diet: „ano“ opens the form without „nemá žádné omezení“',
+      (await sojka.getByLabel('Alergie a jídlo').isVisible()) &&
+        (await sojka.getByRole('button', { name: 'nemá žádné omezení' }).count()) === 0,
+    )
     await sojka.getByLabel('Alergie a jídlo').fill('  bez laktózy ')
     await sojka.getByRole('button', { name: 'uložit' }).click()
     const { uid } = await signInRest(EMAIL, PASSWORD)
@@ -563,6 +571,16 @@ export default async function parent({ browser, check }) {
           (await sojka.getByTestId('diet-state').innerText()).startsWith('jídlo: bez omezení'),
         )),
     )
+    await deleteDoc('diets/900102')
+    await page.reload()
+    await sojka.getByRole('button', { name: 'ne, jí všechno' }).click()
+    check(
+      'diet: „ne, jí všechno“ saves „bez omezení“ at once',
+      (await until(async () => fieldValue((await dietDoc('900102'))?.none) === true)) &&
+        (await until(async () =>
+          (await sojka.getByTestId('diet-state').innerText()).startsWith('jídlo: bez omezení'),
+        )),
+    )
     check('diet: no console errors', errors.length === 0, errors.join(' | '))
     await ctx.close()
 
@@ -574,7 +592,7 @@ export default async function parent({ browser, check }) {
       'diet: mobile 360 without overflow',
       (await mobile.page
         .getByRole('article', { name: 'Sojka', exact: true })
-        .getByRole('button', { name: 'vyplnit' })
+        .getByRole('button', { name: 'ne, jí všechno' })
         .isVisible()) && (await horizontalOverflow(mobile.page)) <= 0,
     )
     await mobile.page.screenshot({ path: `${SCREENSHOTS}parent-diet-360.png`, fullPage: true })
